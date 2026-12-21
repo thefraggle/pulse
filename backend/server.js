@@ -10,6 +10,7 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const helmet = require('helmet');
 const { generatePassphrase } = require('./utils/passphrase');
+const { asString, asRoomCode, asId, asPositiveMinutes, asStarRating } = require('./utils/validation');
 require('dotenv').config();
 
 const app = express();
@@ -115,13 +116,13 @@ io.use((socket, next) => {
 
 // Helper: Verify if socket or payload token is authorized to manage the room
 const verifyHostAction = async (socket, code, payloadToken) => {
-  if (!code) return null;
-  const upperCode = code.toUpperCase();
+  const upperCode = asRoomCode(code);
+  if (!upperCode) return null;
   const room = await prisma.room.findUnique({ where: { code: upperCode } });
   if (!room) return null;
 
   let user = socket.user;
-  if (!user && payloadToken) {
+  if (!user && typeof payloadToken === 'string' && payloadToken) {
     try {
       user = jwt.verify(payloadToken, JWT_SECRET);
     } catch (e) {
@@ -184,16 +185,21 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(429).json({ error: 'Too many login attempts. Please try again in a few minutes.' });
   }
 
-  const { username, password } = req.body;
+  const { username, password } = req.body || {};
+  const validUsername = asString(username, 100);
+  const validPassword = typeof password === 'string' ? password : null;
+  if (!validUsername || !validPassword) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
   
   try {
-    if (username === 'admin' && password === ADMIN_PASSWORD) {
+    if (validUsername === 'admin' && validPassword === ADMIN_PASSWORD) {
       const token = jwt.sign({ username: 'admin', role: 'SUPERADMIN' }, JWT_SECRET, { expiresIn: '24h' });
       return res.json({ success: true, token, role: 'SUPERADMIN', username: 'admin' });
     }
 
-    const user = await prisma.user.findUnique({ where: { username } });
-    if (user && await bcrypt.compare(password, user.passwordHash)) {
+    const user = await prisma.user.findUnique({ where: { username: validUsername } });
+    if (user && await bcrypt.compare(validPassword, user.passwordHash)) {
       const token = jwt.sign({ id: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '24h' });
       return res.json({ success: true, token, role: user.role, username: user.username });
     }
@@ -231,13 +237,13 @@ app.post('/api/auth/remote-ticket', authenticateToken, (req, res) => {
 });
 
 app.post('/api/auth/exchange-ticket', (req, res) => {
-  const { ticket } = req.body || {};
-  if (!ticket || !remoteTickets.has(ticket)) {
+  const validTicket = asString(req.body?.ticket, 128);
+  if (!validTicket || !remoteTickets.has(validTicket)) {
     return res.status(401).json({ error: 'Invalid or expired ticket' });
   }
 
-  const data = remoteTickets.get(ticket);
-  remoteTickets.delete(ticket);
+  const data = remoteTickets.get(validTicket);
+  remoteTickets.delete(validTicket);
 
   if (Date.now() > data.expiresAt) {
     return res.status(401).json({ error: 'Invalid or expired ticket' });
@@ -246,10 +252,18 @@ app.post('/api/auth/exchange-ticket', (req, res) => {
   res.json({ token: data.token, role: data.role, username: data.username });
 });
 
+const ALLOWED_ROOM_TYPES = new Set(['WORDCLOUD', 'POLL', 'QNA', 'OPEN_ENDED', 'RANKING', 'RATING']);
+
 app.post('/api/admin/rooms', authenticateToken, async (req, res) => {
-  const { type, options, question, wordLimit, userId } = req.body; 
+  const { type, options, question, wordLimit, userId } = req.body || {};
+  if (!ALLOWED_ROOM_TYPES.has(type)) {
+    return res.status(400).json({ error: 'Invalid room type' });
+  }
+  if (options !== undefined && !Array.isArray(options)) {
+    return res.status(400).json({ error: 'Invalid options' });
+  }
   try {
-    let finalOptions = options || [];
+    let finalOptions = (options || []).map(opt => asString(opt, 300)).filter(Boolean);
     if (type === 'RATING' && finalOptions.length === 0) {
       finalOptions = ['Overall Rating'];
     }
@@ -259,13 +273,17 @@ app.post('/api/admin/rooms', authenticateToken, async (req, res) => {
       code = generateCode();
     }
 
+    const validQuestion = question ? asString(question, 500) : null;
+    const validUserId = asId(userId);
+    const parsedWordLimit = parseInt(wordLimit, 10);
+
     const room = await prisma.room.create({
       data: {
         code,
         type,
-        userId: req.user.role === 'SUPERADMIN' ? (userId || null) : req.user.id,
-        question: question ? sanitizeInput(question) : null,
-        wordLimit: wordLimit ? parseInt(wordLimit, 10) : 4,
+        userId: req.user.role === 'SUPERADMIN' ? (validUserId || null) : req.user.id,
+        question: validQuestion ? sanitizeInput(validQuestion) : null,
+        wordLimit: Number.isFinite(parsedWordLimit) && parsedWordLimit > 0 ? Math.min(parsedWordLimit, 20) : 4,
         options: (type === 'POLL' || type === 'RANKING' || type === 'RATING') ? {
           create: finalOptions.map(opt => ({ text: sanitizeInput(opt) }))
         } : undefined
@@ -301,8 +319,10 @@ app.get('/api/admin/rooms', authenticateToken, async (req, res) => {
 });
 
 app.delete('/api/admin/rooms/:id', authenticateToken, async (req, res) => {
+  const roomId = asId(req.params.id);
+  if (!roomId) return res.status(404).json({ error: 'Not found' });
   try {
-    const room = await prisma.room.findUnique({ where: { id: req.params.id } });
+    const room = await prisma.room.findUnique({ where: { id: roomId } });
     if (!room) return res.status(404).json({ error: 'Not found' });
     
     if (req.user.role !== 'SUPERADMIN' && room.userId !== req.user.id) {
@@ -310,7 +330,7 @@ app.delete('/api/admin/rooms/:id', authenticateToken, async (req, res) => {
     }
 
     io.to(room.code).emit('roomDeleted');
-    await prisma.room.delete({ where: { id: req.params.id } });
+    await prisma.room.delete({ where: { id: roomId } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -334,14 +354,14 @@ app.get('/api/users', authenticateToken, async (req, res) => {
 
 app.post('/api/users', authenticateToken, async (req, res) => {
   if (req.user.role !== 'SUPERADMIN') return res.status(403).json({ error: 'Forbidden' });
-  const { username } = req.body;
-  if (!username) return res.status(400).json({ error: 'Username required' });
+  const validUsername = asString(req.body?.username, 100);
+  if (!validUsername) return res.status(400).json({ error: 'Username required' });
 
   try {
     const password = generatePassphrase();
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await prisma.user.create({
-      data: { username, passwordHash },
+      data: { username: validUsername, passwordHash },
       select: { id: true, username: true, role: true, createdAt: true }
     });
     res.json({ ...user, clearTextPassword: password });
@@ -354,8 +374,8 @@ app.post('/api/users', authenticateToken, async (req, res) => {
 app.put('/api/users/password', authenticateToken, async (req, res) => {
   if (req.user.role === 'SUPERADMIN') return res.status(400).json({ error: 'Superadmin password must be managed via .env' });
   
-  const { oldPassword, newPassword } = req.body;
-  if (!oldPassword || !newPassword || newPassword.length < 6) {
+  const { oldPassword, newPassword } = req.body || {};
+  if (typeof oldPassword !== 'string' || typeof newPassword !== 'string' || !oldPassword || newPassword.length < 6) {
     return res.status(400).json({ error: 'Invalid input' });
   }
 
@@ -379,12 +399,14 @@ app.put('/api/users/password', authenticateToken, async (req, res) => {
 
 app.delete('/api/users/:id', authenticateToken, async (req, res) => {
   if (req.user.role !== 'SUPERADMIN') return res.status(403).json({ error: 'Forbidden' });
+  const targetUserId = asId(req.params.id);
+  if (!targetUserId) return res.status(400).json({ error: 'Invalid user ID' });
   try {
-    const rooms = await prisma.room.findMany({ where: { userId: req.params.id } });
+    const rooms = await prisma.room.findMany({ where: { userId: targetUserId } });
     for (const r of rooms) {
       io.to(r.code).emit('roomDeleted');
     }
-    await prisma.user.delete({ where: { id: req.params.id } });
+    await prisma.user.delete({ where: { id: targetUserId } });
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Server error' });
@@ -392,9 +414,11 @@ app.delete('/api/users/:id', authenticateToken, async (req, res) => {
 });
 
 app.get('/api/rooms/:code', async (req, res) => {
+  const upperCode = asRoomCode(req.params.code);
+  if (!upperCode) return res.status(404).json({ error: 'Room not found' });
   try {
     const room = await prisma.room.findUnique({
-      where: { code: req.params.code.toUpperCase() },
+      where: { code: upperCode },
       include: { 
         options: true, 
         words: true, 
@@ -424,13 +448,17 @@ io.on('connection', (socket) => {
   console.log('Client connected:', socket.id);
 
   socket.on('joinRoom', async (code) => {
-    socket.join(code);
-    console.log(`Socket ${socket.id} joined room ${code}`);
+    const validCode = asRoomCode(code);
+    if (!validCode) return;
+    socket.join(validCode);
+    console.log(`Socket ${socket.id} joined room ${validCode}`);
   });
 
   const getFullRoom = async (code) => {
+    const validCode = asRoomCode(code);
+    if (!validCode) return null;
     return await prisma.room.findUnique({
-      where: { code },
+      where: { code: validCode },
       include: { 
         options: true, 
         words: true, 
@@ -440,143 +468,156 @@ io.on('connection', (socket) => {
     });
   };
 
-  socket.on('toggleRoomLock', async ({ code, token }) => {
+  socket.on('toggleRoomLock', async ({ code, token } = {}) => {
     try {
       const current = await verifyHostAction(socket, code, token);
       if (!current) return;
       await prisma.room.update({
-        where: { code },
+        where: { code: current.code },
         data: { isLocked: !current.isLocked }
       });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(current.code);
+      if (room) io.to(current.code).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('toggleRoomVisibility', async ({ code, token }) => {
+  socket.on('toggleRoomVisibility', async ({ code, token } = {}) => {
     try {
       const current = await verifyHostAction(socket, code, token);
       if (!current) return;
       await prisma.room.update({
-        where: { code },
+        where: { code: current.code },
         data: { isHidden: !current.isHidden }
       });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(current.code);
+      if (room) io.to(current.code).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('toggleReactions', async ({ code, token }) => {
+  socket.on('toggleReactions', async ({ code, token } = {}) => {
     try {
       const current = await verifyHostAction(socket, code, token);
       if (!current) return;
       await prisma.room.update({
-        where: { code },
+        where: { code: current.code },
         data: { reactionsEnabled: !current.reactionsEnabled }
       });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(current.code);
+      if (room) io.to(current.code).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('toggleJoinInfo', async ({ code, token }) => {
+  socket.on('toggleJoinInfo', async ({ code, token } = {}) => {
     try {
       const current = await verifyHostAction(socket, code, token);
       if (!current) return;
-      io.to(code).emit('joinInfoToggled');
+      io.to(current.code).emit('joinInfoToggled');
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('sendReaction', ({ code, emoji }) => {
+  socket.on('sendReaction', ({ code, emoji } = {}) => {
+    const validCode = asRoomCode(code);
+    const validEmoji = asString(emoji, 16);
+    if (!validCode || !validEmoji) return;
     if (!checkRateLimit(`react_${socket.id}`, 20, 3000)) return;
     const reactionId = crypto.randomBytes(4).toString('hex');
-    io.to(code).emit('reactionReceived', { emoji, id: reactionId });
+    io.to(validCode).emit('reactionReceived', { emoji: validEmoji, id: reactionId });
   });
 
-  socket.on('startTimer', async ({ code, minutes, token }) => {
+  socket.on('startTimer', async ({ code, minutes, token } = {}) => {
     try {
+      const validMinutes = asPositiveMinutes(minutes);
+      if (!validMinutes) return;
       const room = await verifyHostAction(socket, code, token);
       if (!room) return;
-      const endsAt = new Date(Date.now() + minutes * 60000);
+      const endsAt = new Date(Date.now() + validMinutes * 60000);
       await prisma.room.update({
-        where: { code },
+        where: { code: room.code },
         data: { timerEndsAt: endsAt }
       });
-      const updatedRoom = await getFullRoom(code);
-      if (updatedRoom) io.to(code).emit('roomUpdated', updatedRoom);
+      const updatedRoom = await getFullRoom(room.code);
+      if (updatedRoom) io.to(room.code).emit('roomUpdated', updatedRoom);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('clearTimer', async ({ code, token }) => {
+  socket.on('clearTimer', async ({ code, token } = {}) => {
     try {
       const room = await verifyHostAction(socket, code, token);
       if (!room) return;
       await prisma.room.update({
-        where: { code },
+        where: { code: room.code },
         data: { timerEndsAt: null, isLocked: false }
       });
-      const updatedRoom = await getFullRoom(code);
-      if (updatedRoom) io.to(code).emit('roomUpdated', updatedRoom);
+      const updatedRoom = await getFullRoom(room.code);
+      if (updatedRoom) io.to(room.code).emit('roomUpdated', updatedRoom);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('resetRoom', async ({ code, token }) => {
+  socket.on('resetRoom', async ({ code, token } = {}) => {
     try {
       const room = await verifyHostAction(socket, code, token);
       if (!room) return;
+      const targetRoomId = asId(room.id);
+      if (!targetRoomId) return;
 
-      await prisma.word.deleteMany({ where: { roomId: room.id } });
-      await prisma.qnaMessage.deleteMany({ where: { roomId: room.id } });
-      await prisma.openAnswer.deleteMany({ where: { roomId: room.id } });
+      await prisma.word.deleteMany({ where: { roomId: { equals: targetRoomId } } });
+      await prisma.qnaMessage.deleteMany({ where: { roomId: { equals: targetRoomId } } });
+      await prisma.openAnswer.deleteMany({ where: { roomId: { equals: targetRoomId } } });
       
       await prisma.pollOption.updateMany({
-        where: { roomId: room.id },
+        where: { roomId: { equals: targetRoomId } },
         data: { votes: 0, ratingTotal: 0, ratingCount: 0 }
       });
 
-      const updatedRoom = await getFullRoom(code);
-      if (updatedRoom) io.to(code).emit('roomUpdated', updatedRoom);
+      const updatedRoom = await getFullRoom(room.code);
+      if (updatedRoom) io.to(room.code).emit('roomUpdated', updatedRoom);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('submitVote', async ({ code, optionId }) => {
+  socket.on('submitVote', async ({ code, optionId } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      const validOptionId = asId(optionId);
+      if (!validCode || !validOptionId) return;
       if (!checkRateLimit(`sub_${socket.id}`, 10, 3000)) return;
-      const currentRoom = await prisma.room.findUnique({ where: { code } });
+      const currentRoom = await prisma.room.findUnique({ where: { code: validCode } });
       if (!currentRoom || checkTimer(currentRoom)) return;
 
       await prisma.pollOption.update({
-        where: { id: optionId },
+        where: { id: validOptionId },
         data: { votes: { increment: 1 } }
       });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(validCode);
+      if (room) io.to(validCode).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('submitWord', async ({ code, text }) => {
+  socket.on('submitWord', async ({ code, text } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      const rawText = asString(text, 200);
+      if (!validCode || !rawText) return;
       if (!checkRateLimit(`sub_${socket.id}`, 10, 3000)) return;
-      const currentRoom = await prisma.room.findUnique({ where: { code } });
+      const currentRoom = await prisma.room.findUnique({ where: { code: validCode } });
       if (!currentRoom || checkTimer(currentRoom)) return;
 
-      const sanitizedText = sanitizeInput(text);
+      const sanitizedText = sanitizeInput(rawText);
       if (!sanitizedText) return;
 
       const STOP_WORDS = new Set([
@@ -612,142 +653,166 @@ io.on('connection', (socket) => {
       }
 
       if (addedCount > 0) {
-        const room = await getFullRoom(code);
-        if (room) io.to(code).emit('roomUpdated', room);
+        const room = await getFullRoom(validCode);
+        if (room) io.to(validCode).emit('roomUpdated', room);
       }
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('deleteWord', async ({ code, wordId, token }) => {
+  socket.on('deleteWord', async ({ code, wordId, token } = {}) => {
     try {
+      const validWordId = asId(wordId);
+      if (!validWordId) return;
       const room = await verifyHostAction(socket, code, token);
       if (!room) return;
       await prisma.word.delete({
-        where: { id: wordId }
+        where: { id: validWordId }
       });
-      const updatedRoom = await getFullRoom(code);
-      if (updatedRoom) io.to(code).emit('roomUpdated', updatedRoom);
+      const updatedRoom = await getFullRoom(room.code);
+      if (updatedRoom) io.to(room.code).emit('roomUpdated', updatedRoom);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('submitQna', async ({ code, text }) => {
+  socket.on('submitQna', async ({ code, text } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      const rawText = asString(text, 500);
+      if (!validCode || !rawText) return;
       if (!checkRateLimit(`sub_${socket.id}`, 10, 3000)) return;
-      const currentRoom = await prisma.room.findUnique({ where: { code } });
+      const currentRoom = await prisma.room.findUnique({ where: { code: validCode } });
       if (!currentRoom || checkTimer(currentRoom)) return;
 
-      const sanitizedText = sanitizeInput(text);
+      const sanitizedText = sanitizeInput(rawText);
       if (!sanitizedText) return;
       await prisma.qnaMessage.create({ data: { text: sanitizedText, roomId: currentRoom.id } });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(validCode);
+      if (room) io.to(validCode).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('upvoteQna', async ({ code, messageId }) => {
+  socket.on('upvoteQna', async ({ code, messageId } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      const validMessageId = asId(messageId);
+      if (!validCode || !validMessageId) return;
       if (!checkRateLimit(`sub_${socket.id}`, 15, 3000)) return;
       await prisma.qnaMessage.update({
-        where: { id: messageId },
+        where: { id: validMessageId },
         data: { upvotes: { increment: 1 } }
       });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(validCode);
+      if (room) io.to(validCode).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('deleteQna', async ({ code, messageId, token }) => {
+  socket.on('deleteQna', async ({ code, messageId, token } = {}) => {
     try {
+      const validMessageId = asId(messageId);
+      if (!validMessageId) return;
       const room = await verifyHostAction(socket, code, token);
       if (!room) return;
       await prisma.qnaMessage.delete({
-        where: { id: messageId }
+        where: { id: validMessageId }
       });
-      const updatedRoom = await getFullRoom(code);
-      if (updatedRoom) io.to(code).emit('roomUpdated', updatedRoom);
+      const updatedRoom = await getFullRoom(room.code);
+      if (updatedRoom) io.to(room.code).emit('roomUpdated', updatedRoom);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('submitOpenAnswer', async ({ code, text }) => {
+  socket.on('submitOpenAnswer', async ({ code, text } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      const rawText = asString(text, 500);
+      if (!validCode || !rawText) return;
       if (!checkRateLimit(`sub_${socket.id}`, 10, 3000)) return;
-      const currentRoom = await prisma.room.findUnique({ where: { code } });
+      const currentRoom = await prisma.room.findUnique({ where: { code: validCode } });
       if (!currentRoom || checkTimer(currentRoom)) return;
 
-      const sanitizedText = sanitizeInput(text);
+      const sanitizedText = sanitizeInput(rawText);
       if (!sanitizedText) return;
       await prisma.openAnswer.create({ data: { text: sanitizedText, roomId: currentRoom.id } });
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(validCode);
+      if (room) io.to(validCode).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('deleteOpenAnswer', async ({ code, answerId, token }) => {
+  socket.on('deleteOpenAnswer', async ({ code, answerId, token } = {}) => {
     try {
+      const validAnswerId = asId(answerId);
+      if (!validAnswerId) return;
       const room = await verifyHostAction(socket, code, token);
       if (!room) return;
       await prisma.openAnswer.delete({
-        where: { id: answerId }
+        where: { id: validAnswerId }
       });
-      const updatedRoom = await getFullRoom(code);
-      if (updatedRoom) io.to(code).emit('roomUpdated', updatedRoom);
+      const updatedRoom = await getFullRoom(room.code);
+      if (updatedRoom) io.to(room.code).emit('roomUpdated', updatedRoom);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('submitRanking', async ({ code, optionIds }) => {
+  socket.on('submitRanking', async ({ code, optionIds } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      if (!validCode || !Array.isArray(optionIds) || optionIds.length === 0) return;
+      const validOptionIds = optionIds.map(asId);
+      if (validOptionIds.some(id => !id)) return;
       if (!checkRateLimit(`sub_${socket.id}`, 10, 3000)) return;
-      const currentRoom = await prisma.room.findUnique({ where: { code } });
+      const currentRoom = await prisma.room.findUnique({ where: { code: validCode } });
       if (!currentRoom || checkTimer(currentRoom)) return;
 
       // optionIds is an array of IDs ordered from 1st to last.
       // points = N for 1st, N-1 for 2nd, etc.
-      const N = optionIds.length;
+      const N = validOptionIds.length;
       for (let i = 0; i < N; i++) {
         await prisma.pollOption.update({
-          where: { id: optionIds[i] },
+          where: { id: validOptionIds[i] },
           data: { votes: { increment: N - i } }
         });
       }
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(validCode);
+      if (room) io.to(validCode).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }
   });
 
-  socket.on('submitRating', async ({ code, ratings }) => {
+  socket.on('submitRating', async ({ code, ratings } = {}) => {
     try {
+      const validCode = asRoomCode(code);
+      if (!validCode || !ratings || typeof ratings !== 'object' || Array.isArray(ratings)) return;
       if (!checkRateLimit(`sub_${socket.id}`, 10, 3000)) return;
-      const currentRoom = await prisma.room.findUnique({ where: { code } });
+      const currentRoom = await prisma.room.findUnique({ where: { code: validCode } });
       if (!currentRoom || checkTimer(currentRoom)) return;
 
       // ratings is an object: { [optionId]: starValue }
-      for (const [optionId, starValue] of Object.entries(ratings)) {
+      for (const [rawOptionId, starValue] of Object.entries(ratings)) {
+        const optionId = asId(rawOptionId);
+        const validStar = asStarRating(starValue);
+        if (!optionId || !validStar) continue;
         await prisma.pollOption.update({
           where: { id: optionId },
           data: { 
-            ratingTotal: { increment: parseInt(starValue, 10) },
+            ratingTotal: { increment: validStar },
             ratingCount: { increment: 1 }
           }
         });
       }
-      const room = await getFullRoom(code);
-      if (room) io.to(code).emit('roomUpdated', room);
+      const room = await getFullRoom(validCode);
+      if (room) io.to(validCode).emit('roomUpdated', room);
     } catch (e) {
       console.error(e);
     }

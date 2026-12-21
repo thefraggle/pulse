@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route } from 'react-router';
 import { MotionConfig } from 'framer-motion';
 import Home from './pages/Home';
 import Login from './pages/Login';
