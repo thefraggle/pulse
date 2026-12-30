@@ -267,24 +267,25 @@
     "privacyTitle": "Privacy Policy / Datenschutz",
     "imprint": {
       "providerInfo": "Information pursuant to § 5 DDG (Digitale-Dienste-Gesetz)",
-      "responsible": "Responsible for content:",
-      "name": "Daniel Notthoff",
-      "address": "Kopernikusstraße 18, 40223 Düsseldorf, Germany",
+      "responsible": "Responsible for operating this instance:",
+      "defaultName": "[Operator Name / Organization – configure via VITE_LEGAL_NAME]",
+      "defaultAddress": "[Street Address, Postal Code City, Country – configure via VITE_LEGAL_ADDRESS]",
       "contact": "Contact:",
-      "phone": "Phone: +49 2335 8873531",
-      "email": "Email: daniel.notthoff@gmail.com",
+      "defaultEmail": "privacy@example.com",
+      "phoneLine": "Phone: {{phone}}",
+      "emailLine": "Email: {{email}}",
       "disclaimerTitle": "Liability for Content & Software",
-      "disclaimerText": "Pulse is open-source software provided under the MIT License. The software is provided 'as is', without warranty of any kind. As the operator of this instance, we are responsible for our own content on these pages under § 7 (1) DDG and general statutory laws."
+      "disclaimerText": "Pulse is open-source software provided under the MIT License 'as is', without warranty of any kind. The operator listed above is responsible for operating this self-hosted instance and its content under § 7 (1) DDG and applicable statutory laws."
     },
     "privacy": {
-      "overviewTitle": "1. Overview & Hosting (Contabo)",
-      "overviewText": "Privacy and GDPR compliance are core tenets of Pulse. We do not use third-party tracking, analytics cookies, or external font CDNs. Hosting and database (SQLite) run on Contabo GmbH servers in Germany (DPA under Art. 28 GDPR); standard server log files (IP address, browser, timestamp) are processed under Art. 6 (1) (f) GDPR.",
+      "overviewTitle": "1. Overview & Hosting",
+      "overviewText": "Privacy and GDPR compliance are core tenets of Pulse. We do not use third-party tracking, analytics cookies, or external font CDNs. Hosting and database (SQLite) are operated by the provider listed in the Legal Notice{{hostingNote}}; standard server log files (IP address, browser, timestamp) are processed under Art. 6 (1) (f) GDPR.",
       "participantTitle": "2. Participant Data & Local Storage",
       "participantText": "Joining a live session requires no user account or registration. Responses, wordcloud contributions, and live emojis are transmitted via WebSockets and stored ephemerally with the session. Local Storage is used solely for functional flags (language preference, duplicate-vote protection), not for tracking cookies.",
       "hostTitle": "3. Host Accounts & Data Retention",
       "hostText": "Host accounts store only the username and bcrypt-hashed password (Art. 6 (1) (b) GDPR). Authentication uses JSON Web Tokens (JWT) in Local Storage. Sessions and responses can be deleted by the host at any time.",
       "rightsTitle": "4. Your Rights (GDPR / DSGVO)",
-      "rightsText": "You have the right to access (Art. 15), rectification (Art. 16), erasure (Art. 17), and restriction of processing (Art. 18 GDPR), as well as the right to lodge a complaint with a supervisory authority (e.g. LDI NRW). For inquiries, contact daniel.notthoff@gmail.com."
+      "rightsText": "You have the right to request access (Art. 15), rectification (Art. 16), erasure (Art. 17), and restriction of processing (Art. 18 GDPR) from the operator of this instance, as well as the right to lodge a complaint with a supervisory authority. For inquiries, contact {{email}}."
     }
   }
 }

@@ -6,6 +6,7 @@ on:
 
 jobs:
   deploy:
+    if: github.repository == 'thefraggle/pulse'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy via SSH

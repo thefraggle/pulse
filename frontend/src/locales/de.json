@@ -267,24 +267,25 @@
     "privacyTitle": "Datenschutzerklärung",
     "imprint": {
       "providerInfo": "Angaben gemäß § 5 DDG (Digitale-Dienste-Gesetz)",
-      "responsible": "Verantwortlich für den Inhalt:",
-      "name": "Daniel Notthoff",
-      "address": "Kopernikusstraße 18, 40223 Düsseldorf, Deutschland",
+      "responsible": "Verantwortlich für den Betrieb dieser Instanz:",
+      "defaultName": "[Betreibername / Organisation – via VITE_LEGAL_NAME konfigurieren]",
+      "defaultAddress": "[Straße Hausnr., PLZ Ort, Land – via VITE_LEGAL_ADDRESS konfigurieren]",
       "contact": "Kontakt:",
-      "phone": "Telefon: +49 2335 8873531",
-      "email": "E-Mail: daniel.notthoff@gmail.com",
+      "defaultEmail": "privacy@example.com",
+      "phoneLine": "Telefon: {{phone}}",
+      "emailLine": "E-Mail: {{email}}",
       "disclaimerTitle": "Haftung für Inhalte & Software",
-      "disclaimerText": "Pulse ist eine Open-Source-Software unter der MIT-Lizenz. Die Software wird ohne Gewährleistung jeglicher Art bereitgestellt. Als Betreiber dieser Instanz sind wir gemäß § 7 Abs. 1 DDG nach den allgemeinen gesetzlichen Bestimmungen für eigene Inhalte verantwortlich."
+      "disclaimerText": "Pulse ist eine Open-Source-Software unter der MIT-Lizenz und wird ohne Gewährleistung jeglicher Art bereitgestellt. Für den Betrieb und eigene Inhalte dieser selbstgehosteten Instanz ist der oben genannte Betreiber gemäß § 7 Abs. 1 DDG nach den allgemeinen gesetzlichen Bestimmungen verantwortlich."
     },
     "privacy": {
-      "overviewTitle": "1. Überblick & Hosting (Contabo)",
-      "overviewText": "Datenschutz und DSGVO-Konformität sind Kernprinzipien von Pulse. Es werden keine externen Analyse-Dienste, Tracking-Cookies oder externe Schriftarten-CDNs eingesetzt. Hosting und Datenbank (SQLite) laufen auf Servern der Contabo GmbH in Deutschland (AVV gemäß Art. 28 DSGVO); hierbei fallen technisch notwendige Server-Logfiles (IP-Adresse, Browser, Zeitstempel) auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO an.",
+      "overviewTitle": "1. Überblick & Hosting",
+      "overviewText": "Datenschutz und DSGVO-Konformität sind Kernprinzipien von Pulse. Es werden keine externen Analyse-Dienste, Tracking-Cookies oder externe Schriftarten-CDNs eingesetzt. Hosting und Datenbank (SQLite) werden vom im Impressum genannten Betreiber bereitgestellt{{hostingNote}}; beim Zugriff fallen technisch notwendige Server-Logfiles (IP-Adresse, Browser, Zeitstempel) auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO an.",
       "participantTitle": "2. Daten von Teilnehmern & Local Storage",
       "participantText": "Für die Teilnahme ist kein Benutzerkonto erforderlich. Antworten, Wortwolken-Begriffe und Emojis werden über WebSockets übertragen und sitzungsbezogen gespeichert. Im lokalen Browserspeicher (Local Storage) werden ausschließlich funktionale Flags gespeichert (Spracheinstellung, Mehrfachabstimmungsschutz), keine Tracking-Cookies.",
       "hostTitle": "3. Host-Accounts & Speicherdauer",
       "hostText": "Für Host-Accounts werden ausschließlich der Benutzername und ein mit bcrypt gehashtes Passwort gespeichert (Art. 6 Abs. 1 lit. b DSGVO). Die Authentifizierung erfolgt über JSON Web Tokens (JWT) im Local Storage. Sessions und Daten können vom Host jederzeit vollständig gelöscht werden.",
       "rightsTitle": "4. Ihre Rechte nach der DSGVO",
-      "rightsText": "Sie haben jederzeit das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17) und Einschränkung der Verarbeitung (Art. 18 DSGVO) sowie ein Beschwerderecht bei einer Aufsichtsbehörde (z. B. LDI NRW). Anfragen richten Sie bitte an daniel.notthoff@gmail.com."
+      "rightsText": "Sie haben gegenüber dem Betreiber dieser Instanz das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17) und Einschränkung der Verarbeitung (Art. 18 DSGVO) sowie ein Beschwerderecht bei der zuständigen Datenschutz-Aufsichtsbehörde. Anfragen richten Sie bitte an {{email}}."
     }
   }
 }

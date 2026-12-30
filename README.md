@@ -20,11 +20,10 @@ graph TD
         Dash[Host Dashboard<br>/dashboard]
     end
 
-    subgraph Infrastructure [Docker Container]
-        Nginx[Nginx Reverse Proxy & Static Host<br>:80]
-        Frontend[React 19 SPA<br>Vite + Tailwind v4 + Framer Motion]
-        Backend[Node.js + Express 5 Server<br>Socket.io + JWT Auth<br>:3001]
-        DB[(SQLite WAL Mode<br>Prisma ORM)]
+    subgraph Infrastructure [Docker Compose]
+        Nginx["pulse-frontend: Nginx :80<br>& React 19 SPA"]
+        Backend["pulse-backend: Node.js 22<br>Express 5 + Socket.io :3001"]
+        DB[("SQLite WAL Mode<br>./backend/data")]
     end
 
     P <-->|Socket.io & REST| Nginx
@@ -32,9 +31,8 @@ graph TD
     Remote <-->|Socket.io| Nginx
     Dash <-->|REST API| Nginx
 
-    Nginx -->|Serve SPA| Frontend
-    Nginx -->|Proxy API & WS| Backend
-    Backend <-->|Read / Write| DB
+    Nginx -->|Proxy /api & /socket.io| Backend
+    Backend <-->|Prisma ORM| DB
 ```
 
 ---
@@ -49,11 +47,13 @@ graph TD
 * **Multiple Session Types:**
   * **Wordcloud:** Dynamic sizing based on frequency with Archimedean spiral positioning, sentence-splitting, and stop-word filtering.
   * **Poll:** Classic single-choice live poll with animated percentage distributions.
-  * **Ranking:** Prioritization and drag-and-drop sorting by participants.
+  * **Ranking:** Prioritization and accessible touch/keyboard sorting by participants.
   * **Rating:** 5-Star scale evaluation for multiple criteria.
   * **Q&A:** Audience questions with real-time upvotes, moderator deletion, and moderation schema readiness.
   * **Open Ended:** Free-text brainstorming with real-time tile layout.
-* **Presenter Remote Control:** Control the presentation view directly from your smartphone via secure QR-code pairing (`/remote/:code`) — pause sessions, toggle timers, show/hide results, and trigger floating emojis.
+* **Presenter Remote Control:** Control the presentation view directly from your smartphone via secure QR-code pairing (`/remote/:code`) using short-lived one-time tickets (2 min, no JWT in the QR URL) — pause sessions, toggle timers, show/hide results, and trigger floating emojis.
+* **Multi-Host Management:** The superadmin (`admin`) can create additional isolated host accounts with generated passphrases directly in the dashboard.
+* **Built-in Word Filter:** Server-side profanity filtering via customizable [`backend/badwords.json`](backend/badwords.json).
 * **Live Reactions (Emoji Rain):** Allow participants to send live reactions (👍, ❤️, 🎉, 🔥, 👏) that float dynamically across the presenter's screen.
 * **PDF Report Export:** Print-optimized report page (`/live/:code/report`) with clean CSS print styles to export session summaries directly to PDF.
 * **Session Timer:** Hosts can set a live countdown that automatically locks the session when time expires.
@@ -65,9 +65,9 @@ graph TD
 
 ## Tech Stack
 
-* **Frontend:** React 19, Vite, Tailwind CSS v4, Framer Motion, Recharts, `react-i18next`, Lucide Icons
-* **Backend:** Node.js, Express 5, Socket.io, Prisma 6 (SQLite with WAL), JWT Authentication, Helmet
-* **Infrastructure:** Docker & Docker Compose (Multi-stage build with alpine Nginx)
+* **Frontend:** React 19, React Router v8, Vite 8, Tailwind CSS v4, Framer Motion, Recharts, `react-i18next`, Lucide Icons
+* **Backend:** Node.js 22, Express 5, Socket.io, Prisma 6 (SQLite with WAL), JWT Authentication, Helmet
+* **Infrastructure:** Docker & Docker Compose (Multi-stage build with Nginx Alpine)
 
 ---
 
@@ -103,12 +103,19 @@ docker compose up -d --build
 
 ## Legal & Privacy Notice Customization (White-Labeling)
 
-Pulse includes built-in, DSGVO-compliant legal and privacy modals. If you operate an official organization and prefer linking your external legal pages, simply define:
+Pulse includes built-in, GDPR-compliant legal and privacy modals. You can either populate the built-in modal via `frontend/.env` or link external/static pages:
 
 ```bash
-# In frontend/.env:
-VITE_IMPRESSUM_URL=https://yourcompany.com/imprint
-VITE_PRIVACY_POLICY_URL=https://yourcompany.com/privacy
+# Option A: Populate the built-in bilingual modal (in frontend/.env)
+VITE_LEGAL_NAME="Your Organization"
+VITE_LEGAL_ADDRESS="Street 1, 12345 City, Country"
+VITE_LEGAL_EMAIL="privacy@yourdomain.com"
+# VITE_LEGAL_PHONE="+49 123 456789"
+# VITE_LEGAL_HOSTING="Hosted in Germany"
+
+# Option B: Replace the modal with external URLs or static files (see frontend/public/*.example.html)
+# VITE_IMPRESSUM_URL=https://yourcompany.com/imprint
+# VITE_PRIVACY_POLICY_URL=https://yourcompany.com/privacy
 ```
 
 ---

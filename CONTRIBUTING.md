@@ -8,6 +8,8 @@ Please be respectful, constructive, and welcoming to all contributors and commun
 
 ## Development Setup
 
+**Prerequisites:** Node.js >= 22 and npm.
+
 1. **Clone the repository:**
    ```bash
    git clone https://github.com/thefraggle/pulse.git
@@ -18,6 +20,7 @@ Please be respectful, constructive, and welcoming to all contributors and commun
    ```bash
    cd backend
    npm install
+   cp .env.example .env
    npx prisma generate
    npx prisma db push
    npm run dev
@@ -30,12 +33,11 @@ Please be respectful, constructive, and welcoming to all contributors and commun
    npm run dev
    ```
 
-4. **Linting and Building:**
-   Make sure all tests and lint checks pass before submitting a pull request:
+4. **Testing, Linting, and Building:**
+   Make sure all tests, lint checks, and builds pass before submitting a pull request:
    ```bash
-   cd frontend
-   npm run lint
-   npm run build
+   cd backend && npm test
+   cd ../frontend && npm test && npm run lint && npm run build
    ```
 
 ## Pull Request Guidelines

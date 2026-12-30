@@ -50,6 +50,13 @@ export default function LegalModal({ isOpen, onClose, type = 'imprint' }) {
   const isImprint = type === 'imprint';
   const title = isImprint ? t('legal.imprintTitle') : t('legal.privacyTitle');
 
+  const legalName = import.meta.env.VITE_LEGAL_NAME?.trim() || t('legal.imprint.defaultName');
+  const legalAddress = import.meta.env.VITE_LEGAL_ADDRESS?.trim() || t('legal.imprint.defaultAddress');
+  const legalPhone = import.meta.env.VITE_LEGAL_PHONE?.trim() || '';
+  const legalEmail = import.meta.env.VITE_LEGAL_EMAIL?.trim() || t('legal.imprint.defaultEmail');
+  const legalHosting = import.meta.env.VITE_LEGAL_HOSTING?.trim() || '';
+  const hostingNote = legalHosting ? ` (${legalHosting})` : '';
+
   return (
     <dialog
       ref={dialogRef}
@@ -90,14 +97,16 @@ export default function LegalModal({ isOpen, onClose, type = 'imprint' }) {
             <div>
               <h3 className="font-semibold text-white mb-1">{t('legal.imprint.providerInfo')}</h3>
               <p className="text-white/75">{t('legal.imprint.responsible')}</p>
-              <p className="font-medium text-white">{t('legal.imprint.name')}</p>
-              <p className="text-white/80">{t('legal.imprint.address')}</p>
+              <p className="font-medium text-white">{legalName}</p>
+              <p className="text-white/80 whitespace-pre-line">{legalAddress}</p>
             </div>
 
             <div>
               <h3 className="font-semibold text-white mb-1">{t('legal.imprint.contact')}</h3>
-              <p className="text-white/80">{t('legal.imprint.phone')}</p>
-              <p className="text-white/80">{t('legal.imprint.email')}</p>
+              {legalPhone && (
+                <p className="text-white/80">{t('legal.imprint.phoneLine', { phone: legalPhone })}</p>
+              )}
+              <p className="text-white/80">{t('legal.imprint.emailLine', { email: legalEmail })}</p>
             </div>
 
             <div className="p-3 bg-white/5 rounded-xl border border-white/10">
@@ -109,7 +118,7 @@ export default function LegalModal({ isOpen, onClose, type = 'imprint' }) {
           <>
             <div>
               <h3 className="font-semibold text-white mb-1">{t('legal.privacy.overviewTitle')}</h3>
-              <p className="text-white/80 text-xs md:text-sm">{t('legal.privacy.overviewText')}</p>
+              <p className="text-white/80 text-xs md:text-sm">{t('legal.privacy.overviewText', { hostingNote })}</p>
             </div>
 
             <div>
@@ -124,7 +133,7 @@ export default function LegalModal({ isOpen, onClose, type = 'imprint' }) {
 
             <div>
               <h3 className="font-semibold text-white mb-1">{t('legal.privacy.rightsTitle')}</h3>
-              <p className="text-white/80 text-xs md:text-sm">{t('legal.privacy.rightsText')}</p>
+              <p className="text-white/80 text-xs md:text-sm">{t('legal.privacy.rightsText', { email: legalEmail })}</p>
             </div>
           </>
         )}

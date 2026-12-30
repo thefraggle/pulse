@@ -24,4 +24,4 @@ A clear and concise description of what you expected to happen.
  - OS: [e.g. Ubuntu 24.04, macOS Sonoma, Windows 11]
  - Browser: [e.g. Chrome, Firefox, Safari]
  - Deployment: [Docker Compose / Node.js Local]
- - Pulse Version: [e.g. 1.3.0]
+ - Pulse Version: [e.g. 1.3.7]
